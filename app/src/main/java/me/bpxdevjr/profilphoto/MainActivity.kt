@@ -1,23 +1,30 @@
-package me.bpxdevjr.profilphoto
+package me.bpxdevjr.safijogging
+
 
 import android.Manifest
-import android.content.pm.PackageManager
+import android.annotation.SuppressLint
 import android.os.Bundle
 import android.widget.Button
-import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import pub.devrel.easypermissions.AppSettingsDialog
+import pub.devrel.easypermissions.EasyPermissions
 
-class MainActivity : AppCompatActivity() {
+class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
 
-    private lateinit var imgProfile: ImageView
-    private lateinit var tvStatus: TextView
+    private lateinit var tvSuivi: TextView
+    private lateinit var tvPosition: TextView
+    private lateinit var btnStartTracking: Button
+
+    companion object {
+        const val RC_LOCATION = 100
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -29,41 +36,67 @@ class MainActivity : AppCompatActivity() {
             insets
         }
 
-        imgProfile = findViewById(R.id.imgProfile)
-        tvStatus = findViewById(R.id.tvStatus)
-
-        findViewById<Button>(R.id.btnPhoto).setOnClickListener { onPhotoClick() }
+        tvSuivi = findViewById(R.id.tvSuivi)
+        tvPosition = findViewById(R.id.tvPosition)
+        btnStartTracking = findViewById(R.id.btnStartTracking)
+        btnStartTracking.setOnClickListener { checkLocationPermission() }
 
     }
 
-    private val takePhoto =
-        registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
-            if (bitmap != null) {
-                imgProfile.setImageBitmap(bitmap)
-                tvStatus.text = "Photo enregistrée ✅"
-            }
-        }
-
-    private val askCamera =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) {
-                takePhoto.launch(null)
-            } else {
-                tvStatus.text = "Caméra refusée ❌"
-                Toast.makeText(this, "Sans caméra, pas de photo de profil", Toast.LENGTH_SHORT)
-                    .show()
-            }
-        }
-
-    private fun onPhotoClick() {
-        if (ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.CAMERA
-            ) == PackageManager.PERMISSION_GRANTED
-        ) {
-            takePhoto.launch(null)
+    private fun checkLocationPermission() {
+        if (EasyPermissions.hasPermissions(this,
+                Manifest.permission.ACCESS_FINE_LOCATION)) {
+            startTracking()
         } else {
-            askCamera.launch(Manifest.permission.CAMERA)
+            EasyPermissions.requestPermissions(
+                this,
+                "SafiJogging a besoin de votre position pour suivre votre course.",
+                RC_LOCATION,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
         }
     }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        EasyPermissions.onRequestPermissionsResult(requestCode, permissions,
+            grantResults, this)
+    }
+
+    override fun onPermissionsGranted(requestCode: Int, perms: List<String>) {
+        if (requestCode == RC_LOCATION) startTracking()
+    }
+
+    override fun onPermissionsDenied(requestCode: Int, perms: List<String>) {
+        if (EasyPermissions.somePermissionPermanentlyDenied(this, perms)) {
+            AppSettingsDialog.Builder(this).build().show()
+        }
+        Toast.makeText(this, "Permission refusée. Impossible d'activer le suivi.",
+            Toast.LENGTH_LONG).show()
+        btnStartTracking.isEnabled = false
+    }
+    
+    private fun startTracking() {
+        tvSuivi.text = "Suivi activé ✅"
+        showLocation()
+    }
+    @SuppressLint("MissingPermission")
+    private fun showLocation() {
+        LocationServices.getFusedLocationProviderClient(this)
+            .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
+            .addOnSuccessListener { location ->
+                tvPosition.text = if (location == null) "Position introuvable"
+                else "%.4f, %.4f".format(location.latitude,
+                    location.longitude)
+            }
+    }
+
+    override fun onResume() {
+        super.onResume()
+//        btnStartTracking
+    }
+
 }

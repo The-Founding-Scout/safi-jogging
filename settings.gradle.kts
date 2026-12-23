@@ -22,6 +22,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "ProfilPhoto"
+rootProject.name = "Safi Jogging"
 include(":app")
  

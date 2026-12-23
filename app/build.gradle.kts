@@ -3,13 +3,13 @@ plugins {
 }
 
 android {
-    namespace = "me.bpxdevjr.profilphoto"
+    namespace = "me.bpxdevjr.safijogging"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "me.bpxdevjr.profilphoto"
+        applicationId = "me.bpxdevjr.safijogging"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -33,6 +33,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.easypermissions)
+    implementation(libs.play.services.location)
     implementation(libs.androidx.activity.ktx)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.constraintlayout)
