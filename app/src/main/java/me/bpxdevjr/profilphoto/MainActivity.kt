@@ -3,7 +3,11 @@ package me.bpxdevjr.safijogging
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.Intent
+import android.media.audiofx.BassBoost
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
@@ -15,6 +19,8 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import pub.devrel.easypermissions.AppSettingsDialog
 import pub.devrel.easypermissions.EasyPermissions
+import kotlin.math.pow
+import kotlin.math.sqrt
 
 class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
 
@@ -22,6 +28,7 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
     private lateinit var tvPosition: TextView
     private lateinit var btnStartTracking: Button
 
+    private var isBlocked = false
     companion object {
         const val RC_LOCATION = 100
     }
@@ -39,7 +46,9 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
         tvSuivi = findViewById(R.id.tvSuivi)
         tvPosition = findViewById(R.id.tvPosition)
         btnStartTracking = findViewById(R.id.btnStartTracking)
-        btnStartTracking.setOnClickListener { checkLocationPermission() }
+        btnStartTracking.setOnClickListener {
+            if (isBlocked) openSettings() else checkLocationPermission()
+        }
 
     }
 
@@ -58,29 +67,41 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
-    ) {
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         EasyPermissions.onRequestPermissionsResult(requestCode, permissions,
             grantResults, this)
     }
 
     override fun onPermissionsGranted(requestCode: Int, perms: List<String>) {
-        if (requestCode == RC_LOCATION) startTracking()
+        if (EasyPermissions.hasPermissions(this,
+                Manifest.permission.ACCESS_FINE_LOCATION)) {
+            startTracking()
+        }
     }
 
     override fun onPermissionsDenied(requestCode: Int, perms: List<String>) {
         if (EasyPermissions.somePermissionPermanentlyDenied(this, perms)) {
-            AppSettingsDialog.Builder(this).build().show()
+            isBlocked = true
+            tvSuivi.text = "Position bloquée"
+            btnStartTracking.text = "Ouvrir les paramètres"
+        } else {
+            tvSuivi.text = "Position refusée"
+            btnStartTracking.text = "Réessayer"
         }
-        Toast.makeText(this, "Permission refusée. Impossible d'activer le suivi.",
-            Toast.LENGTH_LONG).show()
-        btnStartTracking.isEnabled = false
     }
-    
+
+    private fun openSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", packageName, null)
+        )
+        startActivity(intent)
+    }
+
     private fun startTracking() {
         tvSuivi.text = "Suivi activé ✅"
+        btnStartTracking.text = "Actualiser ma position"
         showLocation()
     }
     @SuppressLint("MissingPermission")
@@ -88,15 +109,37 @@ class MainActivity : AppCompatActivity(), EasyPermissions.PermissionCallbacks {
         LocationServices.getFusedLocationProviderClient(this)
             .getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null)
             .addOnSuccessListener { location ->
-                tvPosition.text = if (location == null) "Position introuvable"
-                else "%.4f, %.4f".format(location.latitude,
-                    location.longitude)
+                if (location == null) {
+                    tvPosition.text = "Position introuvable"
+                } else {
+                    val safe = isInSafeZone(location.latitude, location.longitude)
+                    val zone = if (safe) "Zone sécurisée" else "Hors zone"
+                    tvPosition.text = "%.4f, %.4f\n%s".format(location.latitude,
+                        location.longitude, zone)
+                }
             }
     }
 
     override fun onResume() {
         super.onResume()
-//        btnStartTracking
+        if (isBlocked && EasyPermissions.hasPermissions(this, Manifest.permission.ACCESS_FINE_LOCATION)){
+            isBlocked = false
+            startTracking()
+        }
+    }
+
+    fun isInSafeZone(latitude: Double, longitude: Double): Boolean {
+        val zones = listOf(
+            Pair(32.2995, -9.2372), // Safi
+            Pair(33.5731, -7.5898), // Casablanca
+            Pair(34.0209, -6.8416) // Rabat
+        )
+        for (zone in zones) {
+            val distance = sqrt((latitude - zone.first).pow(2) + (longitude -
+                    zone.second).pow(2))
+            if (distance < 0.5) return true
+        }
+        return false
     }
 
 }
